@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en" class=""><head><script>window.livecodes = window.livecodes || {};</script><title>Autopilot appointment ver 6</title><meta name="title" content="Autopilot appointment ver 6"><meta name="description" content="With music "><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><link rel="stylesheet" href="./style.css"><script src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" async=""></script><script type="importmap">{
+  "imports": {}
+}</script></head><body>
+
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reception - Token Management</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-database-compat.js"></script>
+
+    <!-- Custom Styles -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .serving { background-color: #dbeafe; }
+        .completed { background-color: #d1fae5; }
+        .cancelled { background-color: #fee2e2; }
+        .missed { background-color: #ffedd5; }
+        .filter-btn.active { background-color: #4f46e5; color: white; }
+        th.sortable { cursor: pointer; user-select: none;}
+        th.sortable:hover { background-color: #f9fafb; }
+        .sort-asc::after { content: ' ▲'; font-size: 0.8em; }
+        .sort-desc::after { content: ' ▼'; font-size: 0.8em; }
+        label.priority-option { border-color: #d1d5db; background-color: white; transition: all 0.2s ease-in-out; }
+        label.priority-option.selected { border-color: #4f46e5; background-color: #eef2ff; box-shadow: 0 0 0 2px #c7d2fe; }
+        /* Autopilot Toggle Styles */
+        .toggle-checkbox:checked { right: 0; border-color: #4f46e5; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #4f46e5; }
+        /* Voice Command Button Pulse */
+        #voice-command-btn.listening { animation: pulse 1.5s infinite; }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(99, 102, 241, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+        }
+    </style>
+<link rel="stylesheet" href="/index.css">
+
+
+    <div class="max-w-7xl mx-auto p-4">
+        <!-- Header & Controls -->
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-800">Live Token Queue</h1>
+                <p id="queue-status" class="text-gray-500 mt-1">Manage appointments and track the live queue.</p>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                <a href="./projector.html" target="_blank" class="w-full sm:w-auto text-center bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg shadow-md hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 order-last sm:order-first">
+                    Projection Mode
+                </a>
+                <button id="new-appointment-btn" class="w-full sm:w-auto bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg shadow-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 order-first sm:order-last">
+                    + New Appointment
+                </button>
+            </div>
+        </div>
+        
+        <!-- Search and Filter Controls -->
+        <div class="mb-4 p-4 bg-gray-50 rounded-lg flex flex-col sm:flex-row gap-4 items-center justify-between">
+             <div class="flex flex-col sm:flex-row gap-4 items-center w-full">
+                <div class="relative w-full sm:w-auto">
+                    <input type="text" id="search-input" placeholder="Search by name or mobile..." class="block w-full sm:w-64 px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                </div>
+                <div id="filter-buttons" class="flex flex-wrap gap-2">
+                    <button class="filter-btn active px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="all">All</button>
+                    <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="waiting">Waiting</button>
+                    <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="serving">Serving</button>
+                    <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="missed">Missed</button>
+                    <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="completed">Completed</button>
+                    <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="cancelled">Cancelled</button>
+                </div>
+                <button id="delete-selected-btn" class="hidden ml-2 px-4 py-2 text-sm font-medium rounded-md bg-red-600 text-white hover:bg-red-700 border border-red-700">
+                    Delete (<span id="selected-count">0</span>)
+                </button>
+             </div>
+             <div class="flex items-center space-x-4 self-end sm:self-center">
+                <button id="voice-command-btn" title="Voice Commands (Say 'Next Customer')" class="p-2 rounded-full text-gray-500 hover:bg-gray-200 hover:text-indigo-600 focus:outline-none">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm5 8a5 5 0 01-10 0H0v1.5A1.5 1.5 0 001.5 15h17A1.5 1.5 0 0020 13.5V12h-2z" clip-rule="evenodd"></path></svg>
+                </button>
+                 <div class="flex items-center space-x-2">
+                    <label for="autopilot-time" class="text-sm font-medium text-gray-700">Time (min)</label>
+                    <input type="number" id="autopilot-time" min="1" max="60" value="5" class="w-16 px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                </div>
+                <div class="flex items-center space-x-2">
+                    <label for="autopilot-toggle" class="text-sm font-medium text-gray-700 whitespace-nowrap">Autopilot</label>
+                    <div class="relative inline-block w-10 mr-2 align-middle select-none transition duration-200 ease-in">
+                        <input type="checkbox" name="toggle" id="autopilot-toggle" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer">
+                        <label for="autopilot-toggle" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer"></label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Media & Announcements -->
+        <div class="mb-4 p-4 bg-white rounded-lg shadow">
+            <h2 class="text-xl font-bold text-gray-800 mb-3">Media &amp; Announcements</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <!-- Announcements -->
+                <div class="md:col-span-1">
+                    <h3 class="font-semibold text-gray-700 mb-2">Announcements</h3>
+                    <button id="announce-quiet-btn" class="w-full flex items-center justify-center gap-2 bg-amber-500 text-white font-semibold py-2 px-4 rounded-lg shadow-md hover:bg-amber-600">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z" clip-rule="evenodd"></path></svg>
+                        <span>Announce Quiet</span>
+                    </button>
+                </div>
+        
+                <!-- Music Player -->
+                <div class="md:col-span-2">
+                    <h3 class="font-semibold text-gray-700 mb-2">Music Player</h3>
+                    <div class="flex items-center gap-3 bg-gray-50 p-3 rounded-lg">
+                        <div class="flex items-center gap-2">
+                            <button id="prev-track-btn" class="p-2 rounded-full text-gray-500 hover:bg-gray-200" title="Previous Track">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"></path></svg>
+                            </button>
+                            <button id="play-pause-btn" class="p-3 bg-indigo-600 text-white rounded-full shadow-md hover:bg-indigo-700" title="Play/Pause">
+                                <svg id="play-icon" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+                                <svg id="pause-icon" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 hidden" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8 7a1 1 0 00-1 1v4a1 1 0 001 1h4a1 1 0 001-1V8a1 1 0 00-1-1H8z" clip-rule="evenodd"></path></svg>
+                            </button>
+                            <button id="next-track-btn" class="p-2 rounded-full text-gray-500 hover:bg-gray-200" title="Next Track">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path></svg>
+                            </button>
+                        </div>
+                        <div class="flex-grow text-sm text-gray-600 min-w-0">
+                            <p id="track-info" class="font-medium truncate">No music loaded</p>
+                            <p id="playlist-info">Playlist is empty</p>
+                        </div>
+                        <div class="flex gap-2">
+                             <button id="clear-playlist-btn" class="px-3 py-2 text-xs font-medium rounded-md bg-red-100 text-red-700 hover:bg-red-200" title="Clear Playlist">Clear</button>
+                             <input type="file" id="add-music-input" accept="audio/mp3" class="hidden" multiple="">
+                             <label for="add-music-input" class="cursor-pointer px-3 py-2 text-xs font-medium rounded-md bg-gray-600 text-white hover:bg-gray-700 whitespace-nowrap">Add Music</label>
+                        </div>
+                    </div>
+                    <p class="text-xs text-gray-400 mt-2">Note: For best performance, use smaller MP3 files (under 5MB).</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Queue Table -->
+        <div class="bg-white shadow-md rounded-lg overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th scope="col" class="px-4 py-3 text-left">
+                           <input type="checkbox" id="select-all-checkbox" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
+                        </th>
+                        <th scope="col" class="sortable px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" data-sort="tokenNumber">Token</th>
+                        <th scope="col" class="sortable px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" data-sort="customerName">Name</th>
+                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile</th>
+                        <th scope="col" class="sortable px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" data-sort="status">Status</th>
+                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ETA</th>
+                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="queue-body" class="bg-white divide-y divide-gray-200">
+                    <!-- Rows will be injected here by JavaScript -->
+                </tbody>
+            </table>
+             <div id="empty-queue-message" class="hidden text-center p-8 text-gray-500">
+                <p>No customers in the queue for the selected filter.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- New/Edit Appointment Modal -->
+    <div id="appointment-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center hidden">
+        <div class="relative mx-auto p-5 border w-full max-w-lg shadow-lg rounded-md bg-white">
+            <h3 id="modal-title" class="text-lg leading-6 font-medium text-gray-900">New Appointment</h3>
+            <form id="appointment-form" class="mt-3">
+                <input type="hidden" id="customer-key">
+                <div class="grid grid-cols-1 gap-4">
+                    <div>
+                        <label for="customer-name" class="block text-sm font-medium text-gray-700">Customer Name</label>
+                        <input type="text" id="customer-name" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required="">
+                    </div>
+                    <div>
+                        <label for="mobile-number" class="block text-sm font-medium text-gray-700">Mobile Number</label>
+                        <input type="tel" id="mobile-number" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required="" pattern="\d{10}">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Priority</label>
+                        <div class="mt-2 flex gap-4" id="priority-selector">
+                            <input type="radio" id="priority-normal" name="priority" value="normal" class="hidden" checked="">
+                            <label for="priority-normal" class="priority-option flex-1 text-center p-3 border rounded-md cursor-pointer">
+                                <span class="block font-semibold">Normal</span>
+                                <span class="text-xs text-gray-500">Regular queue</span>
+                            </label>
+
+                            <input type="radio" id="priority-high" name="priority" value="high" class="hidden">
+                            <label for="priority-high" class="priority-option flex-1 text-center p-3 border rounded-md cursor-pointer">
+                                <span class="block font-semibold">Priority</span>
+                                <span class="text-xs text-gray-500">Serve ahead of others</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-4 flex justify-end space-x-2">
+                    <button type="button" id="cancel-modal-btn" class="px-4 py-2 bg-gray-200 text-gray-800 text-base font-medium rounded-md shadow-sm hover:bg-gray-300 focus:outline-none">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 text-white text-base font-medium rounded-md shadow-sm hover:bg-indigo-700 focus:outline-none">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Send Message Modal -->
+    <div id="message-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center hidden">
+        <div class="relative mx-auto p-5 border w-full max-w-sm shadow-lg rounded-md bg-white">
+            <h3 class="text-lg leading-6 font-medium text-gray-900">Send Message to <span id="message-customer-name" class="font-bold"></span></h3>
+            <form id="message-form" class="mt-3">
+                 <input type="hidden" id="message-customer-key">
+                <div>
+                    <label for="message-text" class="block text-sm font-medium text-gray-700">Message</label>
+                    <textarea id="message-text" rows="3" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required=""></textarea>
+                </div>
+                 <div class="mt-4 flex justify-end space-x-2">
+                    <button type="button" id="cancel-message-btn" class="px-4 py-2 bg-gray-200 text-gray-800 text-base font-medium rounded-md shadow-sm hover:bg-gray-300 focus:outline-none">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 text-white text-base font-medium rounded-md shadow-sm hover:bg-indigo-700 focus:outline-none">Send</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div id="confirmation-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center hidden">
+        <div class="relative mx-auto p-5 border w-full max-w-sm shadow-lg rounded-md bg-white">
+            <h3 class="text-lg leading-6 font-medium text-gray-900" id="confirmation-title">Are you sure?</h3>
+            <div class="mt-2">
+                <p class="text-sm text-gray-500" id="confirmation-text">Do you really want to perform this action? This cannot be undone.</p>
+            </div>
+            <div class="mt-4 flex justify-end space-x-2">
+                <button id="confirmation-cancel-btn" class="px-4 py-2 bg-gray-200 text-gray-800 text-base font-medium rounded-md shadow-sm hover:bg-gray-300 focus:outline-none">Cancel</button>
+                <button id="confirmation-confirm-btn" class="px-4 py-2 bg-red-600 text-white text-base font-medium rounded-md shadow-sm hover:bg-red-700 focus:outline-none">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyC0_DQIiyaVQllFH4pxH1Dm3r2kFXXoOgc",
+            authDomain: "navrosetailorapp.firebaseapp.com",
+            databaseURL: "https://navrosetailorapp-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "navrosetailorapp"
+        };
+        
+        // --- Global State ---
+        let db;
+        let queueData = [];
+        let filteredAndSortedQueue = [];
+        let currentFilter = 'all';
+        let currentSort = { key: 'tokenNumber', order: 'asc' };
+        let serverTimeOffset = 0;
+        let autopilotInterval = null;
+        let recognition;
+        let confirmationCallback = null;
+        let AVG_SERVICE_TIME_MS = 5 * 60 * 1000; // Default: 5 minutes, can be overridden by user
+        let playlist = [];
+        let currentTrackIndex = -1;
+        let isPlaying = false;
+
+        // --- UI Element References ---
+        const queueBody = document.getElementById('queue-body');
+        const emptyQueueMessage = document.getElementById('empty-queue-message');
+        const queueStatus = document.getElementById('queue-status');
+        const searchInput = document.getElementById('search-input');
+        const filterButtonsContainer = document.getElementById('filter-buttons');
+        const autopilotToggle = document.getElementById('autopilot-toggle');
+        const autopilotTimeInput = document.getElementById('autopilot-time');
+        const voiceCommandBtn = document.getElementById('voice-command-btn');
+        const selectAllCheckbox = document.getElementById('select-all-checkbox');
+        const deleteSelectedBtn = document.getElementById('delete-selected-btn');
+        const selectedCountSpan = document.getElementById('selected-count');
+        // Modals
+        const appointmentModal = document.getElementById('appointment-modal');
+        const appointmentForm = document.getElementById('appointment-form');
+        const messageModal = document.getElementById('message-modal');
+        const messageForm = document.getElementById('message-form');
+        const confirmationModal = document.getElementById('confirmation-modal');
+        // Media Controls
+        const announceQuietBtn = document.getElementById('announce-quiet-btn');
+        const playPauseBtn = document.getElementById('play-pause-btn');
+        const nextTrackBtn = document.getElementById('next-track-btn');
+        const prevTrackBtn = document.getElementById('prev-track-btn');
+        const addMusicInput = document.getElementById('add-music-input');
+        const clearPlaylistBtn = document.getElementById('clear-playlist-btn');
+        const trackInfo = document.getElementById('track-info');
+        const playlistInfo = document.getElementById('playlist-info');
+        const playIcon = document.getElementById('play-icon');
+        const pauseIcon = document.getElementById('pause-icon');
+
+        // --- Utility Functions ---
+        function getTodayDateString() { return new Date().toISOString().slice(0, 10); }
+        function escapeHtml(unsafe) {
+            if (typeof unsafe !== 'string') return unsafe;
+            return unsafe.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+        function formatEta(etaTimestamp) {
+            if (!etaTimestamp) return '-';
+            const now = new Date().getTime() + serverTimeOffset;
+            const distance = etaTimestamp - now;
+            if (distance < 0) return 'Now';
+            const minutes = Math.floor(distance / (1000 * 60));
+            return `~${minutes} min`;
+        }
+        
+        function updateDeleteUI() {
+            const selectedCheckboxes = document.querySelectorAll('.customer-checkbox:checked');
+            const count = selectedCheckboxes.length;
+            
+            if (deleteSelectedBtn && selectedCountSpan) {
+                if (count > 0) {
+                    deleteSelectedBtn.classList.remove('hidden');
+                    selectedCountSpan.textContent = count;
+                } else {
+                    deleteSelectedBtn.classList.add('hidden');
+                }
+            }
+            
+            
+            const allVisibleCheckboxes = document.querySelectorAll('#queue-body .customer-checkbox');
+            if (selectAllCheckbox) {
+                 selectAllCheckbox.checked = allVisibleCheckboxes.length > 0 && count === allVisibleCheckboxes.length;
+            }
+        }
+
+        // --- Core Application Logic ---
+        function renderQueue() {
+            // 1. Filter
+            let filteredQueue = queueData;
+            if (currentFilter !== 'all') {
+                filteredQueue = queueData.filter(item => item.status.toLowerCase() === currentFilter);
+            }
+            const searchTerm = searchInput.value.toLowerCase();
+            if (searchTerm) {
+                filteredQueue = filteredQueue.filter(item => 
+                    item.customerName.toLowerCase().includes(searchTerm) || 
+                    item.mobileNumber.includes(searchTerm)
+                );
+            }
+
+            // 2. Sort
+            filteredAndSortedQueue = [...filteredQueue].sort((a, b) => {
+                let valA = a[currentSort.key];
+                let valB = b[currentSort.key];
+                if (typeof valA === 'string') valA = valA.toLowerCase();
+                if (typeof valB === 'string') valB = valB.toLowerCase();
+                
+                if (valA < valB) return currentSort.order === 'asc' ? -1 : 1;
+                if (valA > valB) return currentSort.order === 'asc' ? 1 : -1;
+                return 0;
+            });
+
+            // 3. Render
+            if (!queueBody || !emptyQueueMessage) return;
+            queueBody.innerHTML = '';
+            if (filteredAndSortedQueue.length === 0) {
+                emptyQueueMessage.classList.remove('hidden');
+            } else {
+                emptyQueueMessage.classList.add('hidden');
+                filteredAndSortedQueue.forEach(customer => {
+                    const row = document.createElement('tr');
+                    const statusClass = customer.status ? customer.status.toLowerCase() : '';
+                    row.className = statusClass;
+                    row.innerHTML = `
+                        <td class="px-4 py-4 whitespace-nowrap">
+                            <input type="checkbox" class="customer-checkbox rounded border-gray-300 text-indigo-600 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50" data-key="${customer.key}">
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap"><span class="font-bold text-lg">${customer.tokenNumber}</span> ${customer.priority === 'high' ? '<span class="text-xs font-semibold text-red-600">PRIORITY</span>' : ''}</td>
+                        <td class="px-6 py-4 whitespace-nowrap font-medium">${escapeHtml(customer.customerName)}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-gray-500">${escapeHtml(customer.mobileNumber)}</td>
+                        <td class="px-6 py-4 whitespace-nowrap"><span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-gray-100 text-gray-800 ${statusClass}">${escapeHtml(customer.status)}</span></td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">${customer.status === 'Waiting' ? formatEta(customer.eta) : '-'}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-1" data-key="${customer.key}">
+                            ${getActions(customer)}
+                        </td>
+                    `;
+                    queueBody.appendChild(row);
+                });
+            }
+            
+            // Update queue status summary
+            const waiting = queueData.filter(c => c.status === 'Waiting').length;
+            const serving = queueData.filter(c => c.status === 'Serving').length;
+            if (queueStatus) {
+                queueStatus.textContent = `${queueData.length} total customers. ${waiting} waiting, ${serving} serving.`;
+            }
+            updateDeleteUI();
+        }
+
+        function getActions(customer) {
+            const status = customer.status;
+            let actions = '';
+            if (status === 'Waiting') {
+                actions += `<button class="action-btn-serve px-2 py-1 bg-green-500 text-white rounded hover:bg-green-600">Serve</button>`;
+                actions += `<button class="action-btn-cancel px-2 py-1 bg-red-200 text-red-800 rounded hover:bg-red-300">Cancel</button>`;
+            } else if (status === 'Serving') {
+                actions += `<button class="action-btn-complete px-2 py-1 bg-blue-500 text-white rounded hover:bg-blue-600">Complete</button>`;
+                actions += `<button class="action-btn-missed px-2 py-1 bg-yellow-200 text-yellow-800 rounded hover:bg-yellow-300">Missed</button>`;
+            }
+            actions += `<button class="action-btn-edit px-2 py-1 bg-gray-200 text-gray-800 rounded hover:bg-gray-300">Edit</button>`;
+            actions += `<button class="action-btn-message px-2 py-1 bg-purple-200 text-purple-800 rounded hover:bg-purple-300">Msg</button>`;
+            return actions;
+        }
+
+        function updateCustomerStatus(customerKey, newStatus) {
+            const today = getTodayDateString();
+            const updateData = { status: newStatus };
+            if (newStatus === 'Serving') {
+                updateData.servingTimestamp = new Date().getTime() + serverTimeOffset;
+            } else {
+                updateData.servingTimestamp = null;
+            }
+            return db.ref(`queues/${today}/${customerKey}`).update(updateData);
+        }
+
+        function handleServeNextCustomer() {
+            const waitingCustomers = queueData.filter(c => c.status === 'Waiting').sort((a, b) => {
+                if (a.priority === 'high' && b.priority !== 'high') return -1;
+                if (b.priority === 'high' && a.priority !== 'high') return 1;
+                return a.tokenNumber - b.tokenNumber;
+            });
+            if (waitingCustomers.length > 0) {
+                updateCustomerStatus(waitingCustomers[0].key, 'Serving');
+            }
+        }
+        
+        function calculateAllEtas() {
+            const now = new Date().getTime() + serverTimeOffset;
+            AVG_SERVICE_TIME_MS = (parseInt(autopilotTimeInput.value, 10) || 5) * 60 * 1000;
+
+            const servingCustomer = queueData.find(c => c.status === 'Serving');
+            let nextAvailableTime = now;
+
+            if (servingCustomer && servingCustomer.servingTimestamp) {
+                const estimatedEndTime = servingCustomer.servingTimestamp + AVG_SERVICE_TIME_MS;
+                nextAvailableTime = Math.max(now, estimatedEndTime);
+            }
+            
+            const waitingCustomers = queueData.filter(c => c.status === 'Waiting').sort((a,b) => {
+                 if (a.priority === 'high' && b.priority !== 'high') return -1;
+                 if (b.priority === 'high' && a.priority !== 'high') return 1;
+                 return a.tokenNumber - b.tokenNumber;
+            });
+            
+            let updates = {};
+            waitingCustomers.forEach(customer => {
+                updates[`/queues/${getTodayDateString()}/${customer.key}/eta`] = nextAvailableTime;
+                nextAvailableTime += AVG_SERVICE_TIME_MS;
+            });
+
+            if (Object.keys(updates).length > 0) {
+                db.ref().update(updates).catch(error => console.error("Error updating ETAs:", error));
+            }
+        }
+        
+        function runAutopilotCheck() {
+            const now = new Date().getTime() + serverTimeOffset;
+            const serviceDurationMs = (parseInt(autopilotTimeInput.value, 10) || 5) * 60 * 1000;
+            const servingCustomers = queueData.filter(c => c.status === 'Serving');
+
+            if (servingCustomers.length > 0) {
+                const servingCustomer = servingCustomers[0]; // In case of bad data, only handle the first one
+                const servingTime = servingCustomer.servingTimestamp;
+
+                if (servingTime && (now - servingTime >= serviceDurationMs)) {
+                    const waitingCustomers = queueData.filter(c => c.status === 'Waiting').sort((a, b) => {
+                        if (a.priority === 'high' && b.priority !== 'high') return -1;
+                        if (b.priority === 'high' && a.priority !== 'high') return 1;
+                        return a.tokenNumber - b.tokenNumber;
+                    });
+                    
+                    const updates = {};
+                    const today = getTodayDateString();
+
+                    // Mark all currently serving customers as completed. This cleans up bad states.
+                    servingCustomers.forEach(cust => {
+                        updates[`/queues/${today}/${cust.key}/status`] = 'Completed';
+                        updates[`/queues/${today}/${cust.key}/servingTimestamp`] = null;
+                    });
+
+                    if (waitingCustomers.length > 0) {
+                        const nextCustomer = waitingCustomers[0];
+                        updates[`/queues/${today}/${nextCustomer.key}/status`] = 'Serving';
+                        updates[`/queues/${today}/${nextCustomer.key}/servingTimestamp`] = new Date().getTime() + serverTimeOffset;
+                    }
+                    
+                    if (Object.keys(updates).length > 0) {
+                        db.ref().update(updates);
+                    }
+                }
+            } else {
+                // No one is serving, serve the next customer if there are any waiting
+                const isAnyoneWaiting = queueData.some(c => c.status === 'Waiting');
+                if (isAnyoneWaiting) {
+                    handleServeNextCustomer();
+                }
+            }
+        }
+
+        // --- Media Player Logic ---
+        function updateMediaControls(command, trackData = null) {
+            const today = getTodayDateString();
+            const update = {
+                command,
+                timestamp: new Date().getTime()
+            };
+            if (trackData) {
+                update.trackUrl = trackData.url;
+                update.trackName = trackData.name;
+            }
+            db.ref(`mediaControls/${today}`).set(update);
+        }
+
+        function updatePlayerUI() {
+            if (playlist.length === 0) {
+                trackInfo.textContent = 'No music loaded';
+                playlistInfo.textContent = 'Playlist is empty';
+                playPauseBtn.disabled = true;
+                nextTrackBtn.disabled = true;
+                prevTrackBtn.disabled = true;
+                isPlaying = false;
+            } else {
+                playPauseBtn.disabled = false;
+                nextTrackBtn.disabled = playlist.length <= 1;
+                prevTrackBtn.disabled = playlist.length <= 1;
+                const currentTrack = playlist[currentTrackIndex];
+                trackInfo.textContent = currentTrack.name;
+                playlistInfo.textContent = `Track ${currentTrackIndex + 1} of ${playlist.length}`;
+            }
+
+            playIcon.classList.toggle('hidden', isPlaying);
+            pauseIcon.classList.toggle('hidden', !isPlaying);
+        }
+
+        function playTrack(index) {
+            if (index < 0 || index >= playlist.length) return;
+            currentTrackIndex = index;
+            isPlaying = true;
+            const track = playlist[currentTrackIndex];
+            updateMediaControls('play', { url: track.url, name: track.name });
+            updatePlayerUI();
+        }
+
+        function handleAddMusic(event) {
+            const files = event.target.files;
+            if (!files.length) return;
+
+            Array.from(files).forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    playlist.push({ name: file.name, url: e.target.result });
+                    if (currentTrackIndex === -1) {
+                        // If this is the first track, set it up but don't play automatically
+                        currentTrackIndex = 0;
+                        const track = playlist[currentTrackIndex];
+                        // Send info to TV but don't play
+                        updateMediaControls('load', { url: track.url, name: track.name });
+                    }
+                    updatePlayerUI();
+                };
+                reader.readAsDataURL(file); // This creates a base64 data URL
+            });
+            addMusicInput.value = '';
+        }
+
+        function initEventListeners() {
+            // New Appointment Button
+            document.getElementById('new-appointment-btn').addEventListener('click', () => {
+                appointmentForm.reset();
+                document.getElementById('customer-key').value = '';
+                document.getElementById('modal-title').textContent = 'New Appointment';
+                document.querySelector('#priority-normal + label').classList.add('selected');
+                document.querySelector('#priority-high + label').classList.remove('selected');
+                appointmentModal.classList.remove('hidden');
+            });
+
+            // Search and Filter
+            searchInput.addEventListener('input', renderQueue);
+            filterButtonsContainer.addEventListener('click', (e) => {
+                if (e.target.tagName === 'BUTTON') {
+                    currentFilter = e.target.dataset.filter;
+                    document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+                    e.target.classList.add('active');
+                    renderQueue();
+                }
+            });
+
+            // Sorting
+            document.querySelectorAll('th.sortable').forEach(th => {
+                th.addEventListener('click', () => {
+                    const key = th.dataset.sort;
+                    if (currentSort.key === key) {
+                        currentSort.order = currentSort.order === 'asc' ? 'desc' : 'asc';
+                    } else {
+                        currentSort.key = key;
+                        currentSort.order = 'asc';
+                    }
+                    
+                    document.querySelectorAll('th.sortable').forEach(header => {
+                        header.classList.remove('sort-asc', 'sort-desc');
+                    });
+                    th.classList.add(currentSort.order === 'asc' ? 'sort-asc' : 'sort-desc');
+
+                    renderQueue();
+                });
+            });
+            
+            // Delete functionality
+            selectAllCheckbox.addEventListener('click', () => {
+                const isChecked = selectAllCheckbox.checked;
+                document.querySelectorAll('#queue-body .customer-checkbox').forEach(checkbox => {
+                    checkbox.checked = isChecked;
+                });
+                updateDeleteUI();
+            });
+
+            deleteSelectedBtn.addEventListener('click', () => {
+                const selectedCheckboxes = document.querySelectorAll('.customer-checkbox:checked');
+                if (selectedCheckboxes.length === 0) return;
+
+                document.getElementById('confirmation-title').textContent = `Delete ${selectedCheckboxes.length} customer(s)?`;
+                document.getElementById('confirmation-text').textContent = 'This action is permanent and cannot be undone.';
+                document.getElementById('confirmation-confirm-btn').className = 'px-4 py-2 bg-red-600 text-white text-base font-medium rounded-md shadow-sm hover:bg-red-700 focus:outline-none';
+                
+                confirmationCallback = () => {
+                    const today = getTodayDateString();
+                    const updates = {};
+                    selectedCheckboxes.forEach(checkbox => {
+                        const key = checkbox.dataset.key;
+                        updates[`/queues/${today}/${key}`] = null;
+                    });
+                    db.ref().update(updates).catch(error => {
+                        console.error("Error deleting selected customers:", error);
+                        alert("An error occurred while deleting customers.");
+                    });
+                };
+
+                confirmationModal.classList.remove('hidden');
+            });
+
+            // Action Buttons (delegated)
+            queueBody.addEventListener('click', (e) => {
+                const target = e.target;
+                const td = target.closest('td');
+                if (!td) return;
+
+                const customerKey = td.dataset.key;
+                const customer = queueData.find(c => c.key === customerKey);
+                
+                if (target.classList.contains('customer-checkbox')) {
+                    updateDeleteUI();
+                    return;
+                }
+
+                if (target.classList.contains('action-btn-serve')) {
+                    const today = getTodayDateString();
+                    const updates = {};
+                    
+                    // Atomically complete any currently serving customer
+                    const currentlyServing = queueData.find(c => c.status === 'Serving');
+                    if (currentlyServing && currentlyServing.key !== customerKey) {
+                        updates[`/queues/${today}/${currentlyServing.key}/status`] = 'Completed';
+                        updates[`/queues/${today}/${currentlyServing.key}/servingTimestamp`] = null;
+                    }
+
+                    // And serve the selected one
+                    updates[`/queues/${today}/${customerKey}/status`] = 'Serving';
+                    updates[`/queues/${today}/${customerKey}/servingTimestamp`] = new Date().getTime() + serverTimeOffset;
+                    
+                    db.ref().update(updates);
+
+                } else if (target.classList.contains('action-btn-complete')) {
+                    updateCustomerStatus(customerKey, 'Completed');
+                } else if (target.classList.contains('action-btn-missed')) {
+                    updateCustomerStatus(customerKey, 'Missed');
+                } else if (target.classList.contains('action-btn-cancel')) {
+                    updateCustomerStatus(customerKey, 'Cancelled');
+                } else if (target.classList.contains('action-btn-edit')) {
+                    document.getElementById('modal-title').textContent = 'Edit Appointment';
+                    document.getElementById('customer-key').value = customer.key;
+                    document.getElementById('customer-name').value = customer.customerName;
+                    document.getElementById('mobile-number').value = customer.mobileNumber;
+                    document.getElementById('priority-high').checked = customer.priority === 'high';
+                    document.getElementById('priority-normal').checked = customer.priority !== 'high';
+                    document.querySelector('#priority-high + label').classList.toggle('selected', customer.priority === 'high');
+                    document.querySelector('#priority-normal + label').classList.toggle('selected', customer.priority !== 'high');
+                    appointmentModal.classList.remove('hidden');
+                } else if (target.classList.contains('action-btn-message')) {
+                    document.getElementById('message-customer-key').value = customerKey;
+                    document.getElementById('message-customer-name').textContent = customer.customerName;
+                    messageModal.classList.remove('hidden');
+                }
+            });
+
+            // Modal Forms and Buttons
+            document.getElementById('cancel-modal-btn').addEventListener('click', () => appointmentModal.classList.add('hidden'));
+            appointmentForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const today = getTodayDateString();
+                const customerName = document.getElementById('customer-name').value;
+                const mobileNumber = document.getElementById('mobile-number').value;
+                const priority = document.querySelector('input[name="priority"]:checked').value;
+                const key = document.getElementById('customer-key').value;
+                
+                if (key) { // Update existing
+                    const updates = { customerName, mobileNumber, priority };
+                    db.ref(`queues/${today}/${key}`).update(updates);
+                } else { // Create new
+                    db.ref(`queues/${today}`).orderByChild('tokenNumber').limitToLast(1).once('value', snapshot => {
+                        const lastToken = snapshot.exists() ? Object.values(snapshot.val())[0].tokenNumber : 0;
+                        const newCustomer = {
+                            tokenNumber: lastToken + 1,
+                            customerName, mobileNumber, priority,
+                            status: 'Waiting',
+                            timestamp: new Date().toISOString()
+                        };
+                        db.ref(`queues/${today}`).push(newCustomer);
+                    });
+                }
+                appointmentModal.classList.add('hidden');
+            });
+            
+            document.getElementById('priority-selector').addEventListener('change', e => {
+                if (e.target.name === 'priority') {
+                    document.querySelectorAll('.priority-option').forEach(label => label.classList.remove('selected'));
+                    document.querySelector(`label[for="${e.target.id}"]`).classList.add('selected');
+                }
+            });
+
+            document.getElementById('cancel-message-btn').addEventListener('click', () => messageModal.classList.add('hidden'));
+            messageForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const key = document.getElementById('message-customer-key').value;
+                const text = document.getElementById('message-text').value;
+                const message = { text, timestamp: new Date().getTime() };
+                db.ref(`queues/${getTodayDateString()}/${key}/message`).set(message);
+                messageModal.classList.add('hidden');
+                messageForm.reset();
+            });
+
+            // Confirmation Modal Logic
+            const confirmationCancelBtn = document.getElementById('confirmation-cancel-btn');
+            const confirmationConfirmBtn = document.getElementById('confirmation-confirm-btn');
+
+            confirmationCancelBtn.addEventListener('click', () => {
+                confirmationModal.classList.add('hidden');
+                confirmationCallback = null;
+            });
+
+            confirmationConfirmBtn.addEventListener('click', () => {
+                if (confirmationCallback) {
+                    confirmationCallback();
+                }
+                confirmationModal.classList.add('hidden');
+                confirmationCallback = null;
+            });
+
+            // Autopilot Logic
+            autopilotToggle.addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    if (autopilotInterval) clearInterval(autopilotInterval);
+                    runAutopilotCheck(); // Run once immediately
+                    autopilotInterval = setInterval(runAutopilotCheck, 3000); // Check every 3 seconds
+                } else {
+                    if (autopilotInterval) clearInterval(autopilotInterval);
+                    autopilotInterval = null;
+                }
+            });
+
+            // Media Player Listeners
+            announceQuietBtn.addEventListener('click', () => {
+                updateMediaControls('canned_announcement', { name: 'keepQuiet' });
+            });
+
+            addMusicInput.addEventListener('change', handleAddMusic);
+
+            clearPlaylistBtn.addEventListener('click', () => {
+                playlist = [];
+                currentTrackIndex = -1;
+                isPlaying = false;
+                updateMediaControls('stop');
+                updatePlayerUI();
+            });
+
+            playPauseBtn.addEventListener('click', () => {
+                if (playlist.length === 0) return;
+                isPlaying = !isPlaying;
+                if (isPlaying) {
+                    const track = playlist[currentTrackIndex];
+                    updateMediaControls('play', { url: track.url, name: track.name });
+                } else {
+                    updateMediaControls('pause');
+                }
+                updatePlayerUI();
+            });
+
+            nextTrackBtn.addEventListener('click', () => {
+                if (playlist.length <= 1) return;
+                const newIndex = (currentTrackIndex + 1) % playlist.length;
+                playTrack(newIndex);
+            });
+
+            prevTrackBtn.addEventListener('click', () => {
+                if (playlist.length <= 1) return;
+                const newIndex = (currentTrackIndex - 1 + playlist.length) % playlist.length;
+                playTrack(newIndex);
+            });
+        }
+        
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                if (!firebase.apps.length) {
+                    firebase.initializeApp(firebaseConfig);
+                }
+                db = firebase.database();
+                
+                // Set up server time sync
+                db.ref('.info/serverTimeOffset').on('value', (snap) => {
+                    serverTimeOffset = snap.val();
+                });
+                
+                // Main data listener
+                const today = getTodayDateString();
+                const queueRef = db.ref(`queues/${today}`);
+                queueRef.on('value', (snapshot) => {
+                    const data = snapshot.val() || {};
+                    queueData = Object.keys(data).map(key => ({ key, ...data[key] }));
+                    calculateAllEtas(); // This now happens before render
+                    renderQueue();
+                }, (error) => {
+                    console.error("Firebase read failed: " + error.code);
+                    document.getElementById('queue-status').textContent = "Error: Could not connect to the database.";
+                });
+
+                initEventListeners();
+                updatePlayerUI(); // Initial UI state for player
+                
+            } catch (e) {
+                console.error("Initialization failed:", e);
+                document.body.innerHTML = `<div class="p-8 text-center text-red-500"><h1>Error</h1><p>The application could not be initialized. Please check the console for details.</p></div>`;
+            }
+        });
+    </script>
+<script type="module" src="/index.tsx"></script>
+
+<script src="./script.js"></script></body></html>
